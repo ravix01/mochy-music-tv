@@ -584,7 +584,7 @@ internal object SkinPlayerParser {
         private fun queueList(o: JsonObject): SkinBlock {
             val tree = o.string("style")?.lowercase() in setOf("tree", "terminal")
             return SkinBlock.QueueList(
-                limit = (o.float("limit")?.toInt() ?: if (tree) 50 else 4).coerceIn(1, 200),
+                limit = (o.float("limit")?.toInt() ?: if (tree) 50 else 4).coerceIn(1, if (tree) 200 else 20),
                 covers = o.bool("covers") ?: !tree,
                 coverSize = (o.float("coverSize") ?: 40f).coerceIn(24f, 72f).dp,
                 corner = (o.float("corner") ?: if (tree) 0f else 10f).coerceIn(0f, 36f).dp,

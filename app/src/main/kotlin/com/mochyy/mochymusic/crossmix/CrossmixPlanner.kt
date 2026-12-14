@@ -603,9 +603,14 @@ object CrossmixPlanner {
         out: TrackAnalysis?,
     ): CrossmixPlan {
         val style = CrossmixStyle.FilterSweep
-        val beats = 16
         // the song's own count when it has one, even a shaky one, so the sweep moves with it; else 10 s over the 16
-        val beatMs = out?.bpm?.takeIf { it in 70f..180f }?.let { 60_000.0 / it } ?: (ForcedBlendMs / beats)
+        val knownBeatMs = out?.bpm?.takeIf { it in 70f..180f }?.let { 60_000.0 / it }
+        val beats = if (knownBeatMs != null) {
+            intArrayOf(16, 12, 8).firstOrNull { it * knownBeatMs <= MaxUnmatchedOverlapMs } ?: 8
+        } else {
+            16
+        }
+        val beatMs = knownBeatMs ?: (ForcedBlendMs / beats)
         val lengthMs = (beatMs * beats).toLong()
         val lines = parseLines(outgoing.lyrics)
         val latestStart = (naturalEnd - lengthMs).coerceAtLeast(0L)

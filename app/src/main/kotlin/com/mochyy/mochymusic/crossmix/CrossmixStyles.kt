@@ -90,9 +90,9 @@ enum class CrossmixStyle(
     val tailBeats: Int = 0,
     val use: StyleUse = StyleUse.Flavour,
 ) {
-    SilkBlend("Silk blend", false, false, intArrayOf(8, 16), use = StyleUse.Everyday),
+    SilkBlend("Silk blend", false, false, intArrayOf(8, 12, 16), use = StyleUse.Everyday),
     BassSwap("Bass swap", true, false, intArrayOf(8, 16, 32), use = StyleUse.Everyday),
-    FilterSweep("Filter sweep", false, false, intArrayOf(8, 16), use = StyleUse.Everyday),
+    FilterSweep("Filter sweep", false, false, intArrayOf(8, 12, 16), use = StyleUse.Everyday),
     HighPassLift("High-pass lift", false, true, intArrayOf(8, 16), use = StyleUse.Lift),
     EchoOut("Echo out", false, true, intArrayOf(4, 8), tailBeats = 12, use = StyleUse.Everyday),
     DubThrow("Dub throw", false, true, intArrayOf(8), tailBeats = 16),

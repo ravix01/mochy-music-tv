@@ -38,7 +38,7 @@ class BackdropBlurTransformation(private val radiusPx: Int) : Transformation() {
 
 // three sliding-window box passes give a gaussian blur in o(w*h) regardless of radius, reusing one line buffer
 internal fun boxBlurPixels(pixels: IntArray, width: Int, height: Int, radius: Int) {
-    if (radius <= 0 || width <= 1 || height <= 1) return
+    if (radius <= 0 || (width <= 1 && height <= 1)) return
     val r = radius.coerceAtMost(max(width, height) - 1)
     val scratch = IntArray(max(width, height))
     repeat(3) {
@@ -50,6 +50,7 @@ internal fun boxBlurPixels(pixels: IntArray, width: Int, height: Int, radius: In
 private fun boxBlurHorizontal(pixels: IntArray, width: Int, height: Int, radius: Int, row: IntArray) {
     if (radius <= 0) return
     val win = radius * 2 + 1
+    val half = win ushr 1
     val last = width - 1
     for (y in 0 until height) {
         val rowStart = y * width
@@ -67,7 +68,7 @@ private fun boxBlurHorizontal(pixels: IntArray, width: Int, height: Int, radius:
             b += p and 0xFF
         }
         for (x in 0 until width) {
-            pixels[rowStart + x] = ((a / win) shl 24) or ((r / win) shl 16) or ((g / win) shl 8) or (b / win)
+            pixels[rowStart + x] = (((a + half) / win) shl 24) or (((r + half) / win) shl 16) or (((g + half) / win) shl 8) or ((b + half) / win)
             val addIdx = x + radius + 1
             val subIdx = x - radius
             val add = row[if (addIdx <= last) addIdx else last]
@@ -83,6 +84,7 @@ private fun boxBlurHorizontal(pixels: IntArray, width: Int, height: Int, radius:
 private fun boxBlurVertical(pixels: IntArray, width: Int, height: Int, radius: Int, col: IntArray) {
     if (radius <= 0) return
     val win = radius * 2 + 1
+    val half = win ushr 1
     val last = height - 1
     for (x in 0 until width) {
         for (y in 0 until height) col[y] = pixels[y * width + x]
@@ -99,7 +101,7 @@ private fun boxBlurVertical(pixels: IntArray, width: Int, height: Int, radius: I
             b += p and 0xFF
         }
         for (y in 0 until height) {
-            pixels[y * width + x] = ((a / win) shl 24) or ((r / win) shl 16) or ((g / win) shl 8) or (b / win)
+            pixels[y * width + x] = (((a + half) / win) shl 24) or (((r + half) / win) shl 16) or (((g + half) / win) shl 8) or ((b + half) / win)
             val addIdx = y + radius + 1
             val subIdx = y - radius
             val add = col[if (addIdx <= last) addIdx else last]

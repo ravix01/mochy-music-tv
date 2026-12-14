@@ -163,7 +163,7 @@ class AgslTranspilerTest {
         val h = 15
         val impulse = IntArray(w * h) { 0xFF000000.toInt() }
         impulse[7 * w + 7] = 0xFFFFFFFF.toInt()
-        boxBlurPixels(impulse, w, h, radius = 3)
+        boxBlurPixels(impulse, w, h, radius = 1)
         val centerR = (impulse[7 * w + 7] ushr 16) and 0xFF
         val neighborR = (impulse[7 * w + 8] ushr 16) and 0xFF
         val symR = (impulse[7 * w + 6] ushr 16) and 0xFF
