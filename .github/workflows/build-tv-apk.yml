@@ -26,8 +26,8 @@ jobs:
           echo "$ANDROID_SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_SDK/platform-tools" >> "$GITHUB_PATH"
           SDKMANAGER="$ANDROID_SDK/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
-          "$SDKMANAGER" "platform-tools" "platforms;android-37" "ndk;27.0.12077973" "cmake;3.22.1"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" "platform-tools" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
 
       - name: Setup Gradle cache
         uses: gradle/actions/setup-gradle@v4
