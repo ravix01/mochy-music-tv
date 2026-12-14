@@ -44,6 +44,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.delay
 import androidx.compose.ui.res.stringResource
@@ -142,6 +147,7 @@ internal fun TvSearchScreen(
                     if (it.isBlank()) viewModel.clear()
                 },
                 onSearch = { viewModel.search(query) },
+                onOpenKeyboard = { keyboard?.show() },
                 modifier = Modifier.focusRequester(fieldFocus),
             )
             Spacer(Modifier.height(22.dp))
@@ -193,7 +199,13 @@ internal fun TvSearchScreen(
 }
 
 @Composable
-private fun TvSearchField(value: String, onValueChange: (String) -> Unit, onSearch: () -> Unit, modifier: Modifier = Modifier) {
+private fun TvSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    onSearch: () -> Unit,
+    onOpenKeyboard: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var focused by remember { mutableStateOf(false) }
     BasicTextField(
         value = value,
@@ -205,7 +217,17 @@ private fun TvSearchField(value: String, onValueChange: (String) -> Unit, onSear
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
         modifier = modifier
             .fillMaxWidth()
-            .onFocusChanged { focused = it.isFocused },
+            .onFocusChanged { focused = it.isFocused }
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.DirectionCenter || event.key == Key.Enter || event.key == Key.NumPadEnter)
+                ) {
+                    onOpenKeyboard()
+                    false
+                } else {
+                    false
+                }
+            },
         decorationBox = { inner ->
             Box(
                 Modifier

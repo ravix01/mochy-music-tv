@@ -47,12 +47,15 @@ import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.AccountChannelHandleKey
 import com.mochyy.mochymusic.constants.AccountNameKey
+import com.mochyy.mochymusic.constants.AudioQuality
+import com.mochyy.mochymusic.constants.AudioQualityKey
 import com.mochyy.mochymusic.constants.InnerTubeCookieKey
 import com.mochyy.mochymusic.link.tv.TvControl
 import com.mochyy.mochymusic.link.tv.TvProfile
 import com.mochyy.mochymusic.link.tv.TvProfiles
 import com.mochyy.mochymusic.module.catalog.hasYouTubeAuthCookie
 import com.mochyy.mochymusic.ui.screens.settings.SettingsListRoute
+import com.mochyy.mochymusic.utils.rememberEnumPreference
 import com.mochyy.mochymusic.utils.rememberPreference
 
 // one tile on the mochy page: a place to go, what it is, and a line on how it stands
@@ -71,8 +74,17 @@ internal fun TvMochyScreen(profile: TvProfile) {
     val ytName by rememberPreference(AccountNameKey, "")
     val ytHandle by rememberPreference(AccountChannelHandleKey, "")
     val ytSignedIn = remember(ytCookie) { hasYouTubeAuthCookie(ytCookie) }
+    var audioQuality by rememberEnumPreference(AudioQualityKey, AudioQuality.AUTO)
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+
+    val qualityLabel = when (audioQuality) {
+        AudioQuality.LOSSLESS, AudioQuality.HI_RES_LOSSLESS -> "Lossless"
+        AudioQuality.HIGH -> "High"
+        AudioQuality.MEDIUM -> "Medium"
+        AudioQuality.LOW -> "Low"
+        else -> "Auto"
+    }
 
     val tiles = listOf(
         TvMochyTile(
@@ -86,6 +98,18 @@ internal fun TvMochyScreen(profile: TvProfile) {
             R.drawable.login,
             wide = true,
         ) { actions.navController.navigate(TvRoutes.YouTubeQr) },
+        TvMochyTile(
+            "quality",
+            stringResource(R.string.tv_audio_quality_title),
+            qualityLabel,
+            R.drawable.hi_res_flac,
+        ) {
+            audioQuality = when (audioQuality) {
+                AudioQuality.AUTO -> AudioQuality.HIGH
+                AudioQuality.HIGH -> AudioQuality.LOSSLESS
+                else -> AudioQuality.AUTO
+            }
+        },
         TvMochyTile(
             "phone",
             stringResource(R.string.tv_your_phone),
@@ -110,7 +134,6 @@ internal fun TvMochyScreen(profile: TvProfile) {
             stringResource(R.string.tv_settings_title),
             stringResource(R.string.tv_settings_detail),
             R.drawable.settings,
-            wide = true,
         ) { actions.navController.navigate(SettingsListRoute) },
     )
 

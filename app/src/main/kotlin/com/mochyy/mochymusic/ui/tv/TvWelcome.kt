@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +54,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,12 +69,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
 import com.mochyy.mochymusic.R
+import com.mochyy.mochymusic.constants.InnerTubeCookieKey
 import com.mochyy.mochymusic.link.tv.PairTarget
 import com.mochyy.mochymusic.link.tv.TvPairing
 import com.mochyy.mochymusic.link.tv.TvProfile
+import com.mochyy.mochymusic.module.catalog.hasYouTubeAuthCookie
+import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -247,40 +255,163 @@ private fun TvGreeting(seen: MutableSet<Any>, leave: () -> Float, modifier: Modi
     }
 }
 
-// "lets sync to your phone": a phone on the left showing where to go, the code and the steps on the right
+// startup sign-in step: shows YouTube Music QR sign-in & playlist sync right away, with skip or optional Mochy phone pairing
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TvPairWelcome(pairing: TvPairing, onPaired: (TvProfile) -> Unit, onSkip: () -> Unit) {
-    DisposableEffect(Unit) {
-        pairing.open(PairTarget.NewProfile)
-        onDispose { pairing.close() }
-    }
-    LaunchedEffect(Unit) { pairing.paired.collect { onPaired(it) } }
+internal fun TvPairWelcome(
+    pairing: TvPairing,
+    onPaired: (TvProfile) -> Unit,
+    onSkip: () -> Unit,
+    ytViewModel: TvYouTubeQrViewModel = hiltViewModel(),
+) {
+    var usePhonePair by remember { mutableStateOf(false) }
     val skipFocus = remember { FocusRequester() }
     val seen = remember { HashSet<Any>() }
-    LaunchedEffect(Unit) { runCatching { skipFocus.requestFocus() } }
-    BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
-        Text(
-            stringResource(R.string.tv_lets_sync),
-            style = TvText.PageTitle.copy(fontSize = 24.sp, color = TvColors.Muted),
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).tvReveal("title", seen),
-        )
-        TvPhoneMock(
-            tvName = pairing.code.value?.deviceName.orEmpty(),
-            modifier = Modifier
-                .padding(start = 94.dp, top = 140.dp)
-                .width(maxWidth * 0.35f)
-                .fillMaxHeight()
-                .tvRiseIn(delayMillis = 120),
-        )
-        Column(
-            Modifier
-                .align(Alignment.CenterStart)
-                .padding(start = maxWidth * 0.35f + 160.dp, top = 40.dp)
-                .tvReveal("steps", seen, delayMillis = 260),
-        ) {
-            TvPairingSteps(pairing)
-            Spacer(Modifier.height(28.dp))
-            TvPillButton(stringResource(R.string.tv_skip_phone), onClick = onSkip, modifier = Modifier.focusRequester(skipFocus))
+    LaunchedEffect(usePhonePair) { runCatching { skipFocus.requestFocus() } }
+
+    if (usePhonePair) {
+        DisposableEffect(Unit) {
+            pairing.open(PairTarget.NewProfile)
+            onDispose { pairing.close() }
+        }
+        LaunchedEffect(Unit) { pairing.paired.collect { onPaired(it) } }
+        BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
+            Text(
+                stringResource(R.string.tv_lets_sync),
+                style = TvText.PageTitle.copy(fontSize = 24.sp, color = TvColors.Muted),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp).tvReveal("title", seen),
+            )
+            TvPhoneMock(
+                tvName = pairing.code.value?.deviceName.orEmpty(),
+                modifier = Modifier
+                    .padding(start = 94.dp, top = 140.dp)
+                    .width(maxWidth * 0.35f)
+                    .fillMaxHeight()
+                    .tvRiseIn(delayMillis = 120),
+            )
+            Column(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = maxWidth * 0.35f + 160.dp, top = 40.dp)
+                    .tvReveal("steps", seen, delayMillis = 260),
+            ) {
+                TvPairingSteps(pairing)
+                Spacer(Modifier.height(28.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TvPillButton(stringResource(R.string.tv_skip_phone), onClick = onSkip, bright = true, modifier = Modifier.focusRequester(skipFocus))
+                    TvPillButton(stringResource(R.string.tv_yt_title), onClick = { usePhonePair = false }, icon = R.drawable.login)
+                }
+            }
+        }
+        return
+    }
+
+    val session by ytViewModel.server.session.collectAsState()
+    val ytCookie by rememberPreference(InnerTubeCookieKey, "")
+    val signedIn = remember(ytCookie) { hasYouTubeAuthCookie(ytCookie) }
+    val qrBitmap = remember(session.url) { session.url?.let { renderQrBitmap(it, sizePx = 512) } }
+
+    DisposableEffect(Unit) {
+        ytViewModel.server.start()
+        onDispose { ytViewModel.server.stop() }
+    }
+
+    Row(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .tvDots()
+            .padding(start = TvSpace.Start + 12.dp, end = TvSpace.Start + 12.dp, top = 56.dp, bottom = 44.dp),
+        horizontalArrangement = Arrangement.spacedBy(32.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(0.55f)) {
+            Text(stringResource(R.string.tv_yt_qr_heading), style = TvText.PageTitle)
+            Spacer(Modifier.height(8.dp))
+            Text(stringResource(R.string.tv_yt_qr_sub), style = TvText.Body)
+            Spacer(Modifier.height(18.dp))
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(TvColors.Card)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(stringResource(R.string.tv_yt_step_1), style = TvText.Sub.copy(fontSize = 12.sp))
+                Text(stringResource(R.string.tv_yt_step_2), style = TvText.Sub.copy(fontSize = 12.sp))
+                Text(stringResource(R.string.tv_yt_step_3), style = TvText.Sub.copy(fontSize = 12.sp))
+            }
+            if (!session.statusMessage.isNullOrBlank()) {
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = session.statusMessage.orEmpty(),
+                    style = TvText.Body.copy(
+                        fontSize = 13.sp,
+                        color = if (session.isError) Color(0xFFFF8A80) else Color(0xFF9AD0FF),
+                    ),
+                )
+            }
+            Spacer(Modifier.height(22.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                TvPillButton(
+                    text = stringResource(if (signedIn) R.string.tv_yt_continue else R.string.tv_yt_skip_start),
+                    onClick = onSkip,
+                    icon = R.drawable.arrow_forward,
+                    bright = true,
+                    modifier = Modifier.focusRequester(skipFocus),
+                )
+                TvPillButton(
+                    text = stringResource(R.string.tv_yt_new_qr),
+                    onClick = ytViewModel.server::refresh,
+                    icon = R.drawable.refresh,
+                )
+                TvPillButton(
+                    text = stringResource(R.string.tv_yt_link_mochy_phone),
+                    onClick = { usePhonePair = true },
+                    icon = R.drawable.smartphone,
+                )
+            }
+        }
+        Box(Modifier.weight(0.45f), contentAlignment = Alignment.Center) {
+            Column(
+                Modifier
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(TvColors.Card)
+                    .padding(22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (qrBitmap != null) {
+                    Box(
+                        Modifier
+                            .size(216.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color.White)
+                            .padding(12.dp),
+                    ) {
+                        Image(
+                            bitmap = qrBitmap,
+                            contentDescription = stringResource(R.string.tv_yt_title),
+                            contentScale = ContentScale.Fit,
+                            filterQuality = FilterQuality.None,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    Text(
+                        text = session.url.orEmpty(),
+                        style = TvText.Sub.copy(color = Color.White, fontSize = 11.sp),
+                    )
+                } else {
+                    Text(stringResource(R.string.tv_yt_no_network), style = TvText.Body)
+                }
+            }
         }
     }
 }
@@ -315,7 +446,7 @@ private fun TvPhoneMock(tvName: String, modifier: Modifier = Modifier) {
 // a person without a phone gets a name, typed with the tv's own keyboard
 @Composable
 internal fun TvNameEntry(onDone: (String) -> Unit) {
-    var name by remember { mutableStateOf("") }
+    var name by remember { mutableStateOf("Ravi Kushwaha") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {

@@ -25,6 +25,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.mochyy.mochymusic.db.MusicDatabase
 import com.mochyy.mochymusic.link.LinkPlayer
@@ -79,6 +81,10 @@ class TvActivity : ComponentActivity() {
         // the phone's launch intro never plays here; work that waits for it (the youtube token) starts now
         LaunchGate.skip()
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
         com.mochyy.mochymusic.ui.utils.ScreenProtection.follow(this)
         TvProfiles.load(this)
         val skipPicker = TvProfiles.takePickedBeforeRestart(this) && TvProfiles.active() != null
@@ -208,7 +214,13 @@ private fun TvRoot(
                 TvPairWelcome(
                     pairing = LocalTvLink.current.pairing,
                     onPaired = ::open,
-                    onSkip = { stage = TvStage.Name(shown.firstRun) },
+                    onSkip = {
+                        if (shown.firstRun && TvProfiles.profiles.value.isEmpty()) {
+                            open(TvProfiles.create(context, "Ravi Kushwaha", avatarPath = null, phone = null))
+                        } else {
+                            stage = TvStage.Name(shown.firstRun)
+                        }
+                    },
                 )
             }
             is TvStage.Name -> {

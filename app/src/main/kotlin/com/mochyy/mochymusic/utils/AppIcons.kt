@@ -119,13 +119,13 @@ object AppIcons {
         runCatching { activity.splashScreen.setSplashScreenTheme(theme) }
     }
 
-    /** switches the launcher to [icon]; the launcher redraws it on its own time, a few seconds on some phones */
+    /** TV-only build: TvActivity is the sole launcher, so keep all phone MainActivity icon aliases disabled */
     fun apply(context: Context, icon: AppIcon) {
         val pm = context.packageManager
-        // the new one first, so for a moment there are two icons rather than none
-        pm.setComponentEnabledSetting(componentOf(context, icon), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
-        AppIcon.entries.filter { it != icon }.forEach {
-            pm.setComponentEnabledSetting(componentOf(context, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+        AppIcon.entries.forEach {
+            runCatching {
+                pm.setComponentEnabledSetting(componentOf(context, it), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            }
         }
         prefs(context).edit { putString(Key, icon.name) }
     }

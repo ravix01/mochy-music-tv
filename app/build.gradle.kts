@@ -176,7 +176,7 @@ extensions.configure<ApplicationExtension> {
         create("universal") {
             dimension = "abi"
             buildConfigField("String", "ARCHITECTURE", "\"universal\"")
-            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64") }
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
         create("arm64") {
             dimension = "abi"
