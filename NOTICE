@@ -1,0 +1,17 @@
+# NOTICE
+
+This project is a fork of Mochy Music, which is itself based on ViviMusic and Metrolist.
+
+Upstream projects and copyright holders:
+
+- Mochy Music — https://github.com/realidkroo/Mochy-Music
+- ViviMusic — https://github.com/vivizzz007/vivi-music
+- Metrolist — https://github.com/MetrolistGroup/Metrolist
+
+This project includes third-party components and libraries. Their copyright notices and license texts are in:
+
+- `LICENSE`
+- `app/src/main/assets/licenses/third_party_notices.txt`
+- `app/src/main/assets/licenses/`
+
+All product names, logos and brands remain the property of their respective owners.
