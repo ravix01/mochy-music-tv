@@ -13,8 +13,10 @@ import coil3.request.allowHardware
 import coil3.request.transformations
 import coil3.size.Size
 import coil3.transform.Transformation
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 class BackdropBlurTransformation(private val radiusPx: Int) : Transformation() {
 
@@ -36,80 +38,90 @@ class BackdropBlurTransformation(private val radiusPx: Int) : Transformation() {
     }
 }
 
-// three sliding-window box passes give a gaussian blur in o(w*h) regardless of radius, reusing one line buffer
+private const val FixedShift = 12
+private const val FixedHalf = 1 shl (FixedShift - 1)
+
+// three sliding-window box passes give a gaussian blur in o(w*h) regardless of radius, preserving sub-pixel precision across passes
 internal fun boxBlurPixels(pixels: IntArray, width: Int, height: Int, radius: Int) {
-    if (radius <= 0 || (width <= 1 && height <= 1)) return
-    val r = radius.coerceAtMost(max(width, height) - 1)
+    if (radius <= 0 || width <= 0 || height <= 0 || (width <= 1 && height <= 1) || pixels.size < width * height) return
+    val count = width * height
+    val radii = boxRadiiForGaussian(radius)
+    val channel = IntArray(count)
     val scratch = IntArray(max(width, height))
-    repeat(3) {
-        if (width > 1) boxBlurHorizontal(pixels, width, height, r.coerceAtMost(width - 1), scratch)
-        if (height > 1) boxBlurVertical(pixels, width, height, r.coerceAtMost(height - 1), scratch)
-    }
-}
-
-private fun boxBlurHorizontal(pixels: IntArray, width: Int, height: Int, radius: Int, row: IntArray) {
-    if (radius <= 0) return
-    val win = radius * 2 + 1
-    val half = win ushr 1
-    val last = width - 1
-    for (y in 0 until height) {
-        val rowStart = y * width
-        System.arraycopy(pixels, rowStart, row, 0, width)
-        val first = row[0]
-        var a = ((first ushr 24) and 0xFF) * (radius + 1)
-        var r = ((first ushr 16) and 0xFF) * (radius + 1)
-        var g = ((first ushr 8) and 0xFF) * (radius + 1)
-        var b = (first and 0xFF) * (radius + 1)
-        for (i in 1..radius) {
-            val p = row[if (i <= last) i else last]
-            a += (p ushr 24) and 0xFF
-            r += (p ushr 16) and 0xFF
-            g += (p ushr 8) and 0xFF
-            b += p and 0xFF
+    val shifts = intArrayOf(24, 16, 8, 0)
+    for (shift in shifts) {
+        val first = (pixels[0] ushr shift) and 0xFF
+        var uniform = true
+        for (i in 0 until count) {
+            val v = (pixels[i] ushr shift) and 0xFF
+            if (v != first) uniform = false
+            channel[i] = v shl FixedShift
         }
-        for (x in 0 until width) {
-            pixels[rowStart + x] = (((a + half) / win) shl 24) or (((r + half) / win) shl 16) or (((g + half) / win) shl 8) or ((b + half) / win)
-            val addIdx = x + radius + 1
-            val subIdx = x - radius
-            val add = row[if (addIdx <= last) addIdx else last]
-            val sub = row[if (subIdx >= 0) subIdx else 0]
-            a += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
-            r += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
-            g += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
-            b += (add and 0xFF) - (sub and 0xFF)
+        if (uniform) continue
+        for (r in radii) {
+            boxBlurLinePass(channel, lineCount = height, lineLength = width, lineStep = width, elemStride = 1, radius = r.coerceAtMost(width - 1), scratch = scratch)
+            boxBlurLinePass(channel, lineCount = width, lineLength = height, lineStep = 1, elemStride = width, radius = r.coerceAtMost(height - 1), scratch = scratch)
+        }
+        val maskInv = (0xFF shl shift).inv()
+        for (i in 0 until count) {
+            val out = ((channel[i] + FixedHalf) ushr FixedShift).coerceIn(0, 255)
+            pixels[i] = (pixels[i] and maskInv) or (out shl shift)
         }
     }
 }
 
-private fun boxBlurVertical(pixels: IntArray, width: Int, height: Int, radius: Int, col: IntArray) {
-    if (radius <= 0) return
+private fun boxRadiiForGaussian(radius: Int): IntArray {
+    // Kovesi 3-box Gaussian approximation with sigma ≈ 0.65 * radius so blur spread matches standard radius semantics
+    val sigma = (radius * 0.65).coerceAtLeast(1.0)
+    val wIdeal = sqrt(12.0 * sigma * sigma / 3.0 + 1.0)
+    var wl = floor(wIdeal).toInt()
+    if (wl % 2 == 0) wl--
+    if (wl < 3) wl = 3
+    val wu = wl + 2
+    val mIdeal = (12.0 * sigma * sigma - 3.0 * wl * wl - 12.0 * wl - 9.0) / (-4.0 * wl - 4.0)
+    val m = mIdeal.roundToInt().coerceIn(0, 3)
+    val rLower = (wl - 1) / 2
+    val rUpper = (wu - 1) / 2
+    return IntArray(3) { i -> if (i < m) rLower else rUpper }
+}
+
+private fun boxBlurLinePass(
+    channel: IntArray,
+    lineCount: Int,
+    lineLength: Int,
+    lineStep: Int,
+    elemStride: Int,
+    radius: Int,
+    scratch: IntArray,
+) {
+    if (radius <= 0 || lineLength <= 1) return
     val win = radius * 2 + 1
-    val half = win ushr 1
-    val last = height - 1
-    for (x in 0 until width) {
-        for (y in 0 until height) col[y] = pixels[y * width + x]
-        val first = col[0]
-        var a = ((first ushr 24) and 0xFF) * (radius + 1)
-        var r = ((first ushr 16) and 0xFF) * (radius + 1)
-        var g = ((first ushr 8) and 0xFF) * (radius + 1)
-        var b = (first and 0xFF) * (radius + 1)
-        for (i in 1..radius) {
-            val p = col[if (i <= last) i else last]
-            a += (p ushr 24) and 0xFF
-            r += (p ushr 16) and 0xFF
-            g += (p ushr 8) and 0xFF
-            b += p and 0xFF
+    val half = win.toLong() ushr 1
+    val last = lineLength - 1
+    for (line in 0 until lineCount) {
+        val base = line * lineStep
+        if (elemStride == 1) {
+            System.arraycopy(channel, base, scratch, 0, lineLength)
+        } else {
+            var idx = base
+            for (i in 0 until lineLength) {
+                scratch[i] = channel[idx]
+                idx += elemStride
+            }
         }
-        for (y in 0 until height) {
-            pixels[y * width + x] = (((a + half) / win) shl 24) or (((r + half) / win) shl 16) or (((g + half) / win) shl 8) or ((b + half) / win)
-            val addIdx = y + radius + 1
-            val subIdx = y - radius
-            val add = col[if (addIdx <= last) addIdx else last]
-            val sub = col[if (subIdx >= 0) subIdx else 0]
-            a += ((add ushr 24) and 0xFF) - ((sub ushr 24) and 0xFF)
-            r += ((add ushr 16) and 0xFF) - ((sub ushr 16) and 0xFF)
-            g += ((add ushr 8) and 0xFF) - ((sub ushr 8) and 0xFF)
-            b += (add and 0xFF) - (sub and 0xFF)
+        var sum = scratch[0].toLong() * (radius + 1)
+        for (i in 1..radius) {
+            sum += scratch[if (i <= last) i else last]
+        }
+        var outIdx = base
+        for (i in 0 until lineLength) {
+            channel[outIdx] = ((sum + half) / win).toInt()
+            outIdx += elemStride
+            val addIdx = i + radius + 1
+            val subIdx = i - radius
+            val add = scratch[if (addIdx <= last) addIdx else last]
+            val sub = scratch[if (subIdx >= 0) subIdx else 0]
+            sum += add - sub
         }
     }
 }
