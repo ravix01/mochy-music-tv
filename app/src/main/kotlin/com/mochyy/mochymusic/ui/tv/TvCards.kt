@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.tv
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -94,13 +96,14 @@ internal fun CatalogItem.tvSubtitle(): String? = when (this) {
 }
 
 // a titled row of youtube cards; the row keeps its focused card near the start as the remote moves along
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 internal fun TvShelf(
     title: String,
     items: List<CatalogItem>,
     modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(start = TvSpace.Start, end = TvSpace.End, top = 10.dp, bottom = 10.dp),
+    rowModifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(start = TvSpace.Start, end = TvSpace.End, top = 14.dp, bottom = 14.dp),
     // how far in the title starts, the page's margin unless the shelf sits inside a padded column
     titleInset: Dp = TvSpace.Start,
     onFocused: ((CatalogItem) -> Unit)? = null,
@@ -111,6 +114,7 @@ internal fun TvShelf(
         if (title.isNotBlank()) TvShelfTitle(title, inset = titleInset)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvRowPivot) {
             LazyRow(
+                modifier = rowModifier.focusGroup().focusRestorer(),
                 contentPadding = contentPadding,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {

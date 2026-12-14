@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.tv
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -153,7 +155,7 @@ internal fun TvSearchScreen(
             Spacer(Modifier.height(22.dp))
             Text(stringResource(R.string.history), style = TvText.Body)
             Spacer(Modifier.height(6.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(modifier = Modifier.focusGroup().focusRestorer(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(history, key = { it }) { past ->
                     Text(
                         past,
@@ -180,7 +182,8 @@ internal fun TvSearchScreen(
                     shown != null -> TvSearchResults(shown)
                     else -> LazyVerticalGrid(
                         columns = GridCells.Fixed(2),
-                        contentPadding = PaddingValues(top = TvSpace.Top + 50.dp, bottom = 40.dp),
+                        modifier = Modifier.focusGroup().focusRestorer(),
+                        contentPadding = PaddingValues(top = TvSpace.Top + 50.dp, bottom = 40.dp, start = 8.dp, end = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -284,7 +287,7 @@ private fun TvSearchResults(results: List<SearchSummary>) {
                 }
             } else {
                 item(key = "row_$index") {
-                    TvShelf(title = "", items = summary.items, contentPadding = PaddingValues(end = 8.dp))
+                    TvShelf(title = "", items = summary.items, contentPadding = PaddingValues(top = 14.dp, bottom = 14.dp, end = 8.dp))
                 }
             }
         }

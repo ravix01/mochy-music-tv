@@ -408,6 +408,8 @@ internal fun TvPairWelcome(
                         text = session.url.orEmpty(),
                         style = TvText.Sub.copy(color = Color.White, fontSize = 11.sp),
                     )
+                } else if (session.starting) {
+                    Text(stringResource(R.string.tv_yt_starting), style = TvText.Body)
                 } else {
                     Text(stringResource(R.string.tv_yt_no_network), style = TvText.Body)
                 }

@@ -203,6 +203,8 @@ fun YouTubeLoginWebContent(
                     settings.setSupportZoom(true)
                     settings.builtInZoomControls = true
                     settings.displayZoomControls = false
+                    isFocusable = true
+                    isFocusableInTouchMode = true
                     // google refuses sign-in from pages that announce themselves as an embedded webview
                     settings.userAgentString = settings.userAgentString.replace("; wv", "")
                     disableForcedDarkening()
@@ -238,6 +240,7 @@ fun YouTubeLoginWebContent(
                             }
                         }
                     loadUrl(LOGIN_URL)
+                    requestFocus()
                     webView = this
                 }
             },

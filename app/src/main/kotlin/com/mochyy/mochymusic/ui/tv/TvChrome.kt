@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
@@ -175,12 +176,19 @@ internal enum class TvTab(val route: String, val icon: Any, val label: Int) {
 }
 
 @Composable
-internal fun TvRail(selected: TvTab?, onSelect: (TvTab) -> Unit, focus: FocusRequester, modifier: Modifier = Modifier) {
+internal fun TvRail(
+    selected: TvTab?,
+    onSelect: (TvTab) -> Unit,
+    focus: FocusRequester,
+    contentFocus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .clip(RoundedCornerShape(26.dp))
             .background(TvColors.Pill)
             .border(1.dp, TvColors.PillEdge, RoundedCornerShape(26.dp))
+            .focusProperties { left = contentFocus }
             .focusGroup()
             .padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -530,6 +530,7 @@
     <string name="tv_yt_webview_btn">Sign in on TV browser</string>
     <string name="tv_yt_sign_out">Sign out</string>
     <string name="tv_yt_new_qr">New QR code</string>
+    <string name="tv_yt_starting">Starting QR server…</string>
     <string name="tv_yt_no_network">Connect your STB to Wi-Fi or Ethernet to show the QR bridge.</string>
     <string name="tv_audiolab_title">AudioLab &amp; EQ</string>
     <string name="tv_audiolab_detail">Equalizer, lossless pass-through &amp; DSP</string>

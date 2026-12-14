@@ -12,6 +12,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,7 +58,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -188,6 +192,8 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val heroFocus = remember { FocusRequester() }
+    val firstRowFocus = remember { FocusRequester() }
+    var heroAttached by remember { mutableStateOf(false) }
     val seen = remember { HashSet<Any>() }
     LaunchedEffect(Unit) {
         delay(60)
@@ -212,21 +218,26 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvColumnPivot) {
             LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 48.dp), modifier = Modifier.fillMaxSize()) {
                 item(key = "hero", contentType = "hero") {
+                    DisposableEffect(Unit) {
+                        heroAttached = true
+                        onDispose { heroAttached = false }
+                    }
                     Box(Modifier.fillMaxWidth().height(heroHeight)) {
                         TvHeroText(
                             card = hero,
                             profileName = profile.name,
+                            hasMultipleCards = heroCards.size > 1,
+                            hasRows = rows.isNotEmpty(),
+                            firstRowFocus = firstRowFocus,
                             isPlaying = { isPlaying.value && hero is TvHeroCard.Pick && hero.item.mediaId != null && hero.item.mediaId == playing?.id },
                             focus = heroFocus,
                             onFocused = {
                                 pendingArt.value = null
                                 scope.launch { listState.animateScrollToItem(0) }
                             },
-                            canTurnLeft = heroIndex > 0,
-                            canTurnRight = heroIndex < heroCards.lastIndex,
                             onTurn = { step ->
                                 if (heroCards.isNotEmpty()) {
-                                    heroIndex = (heroIndex + step).coerceIn(0, heroCards.lastIndex)
+                                    heroIndex = (heroIndex + step + heroCards.size) % heroCards.size
                                     heroTouchedAt = System.currentTimeMillis()
                                 }
                             },
@@ -234,9 +245,10 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
                                 when (val card = hero) {
                                     is TvHeroCard.Recap -> actions.navController.navigate(TvRoutes.Recap)
                                     is TvHeroCard.Pick -> player?.let { card.item.onPlay(it, actions.navController) }
-                                    null -> Unit
+                                    null -> actions.navController.navigate(TvRoutes.YouTubeQr)
                                 }
                             },
+                            onSearch = { actions.navController.navigate(TvRoutes.Search) },
                             modifier = Modifier.align(Alignment.BottomStart).padding(start = TvSpace.Start, bottom = 26.dp),
                         )
                         if (heroCards.size > 1) {
@@ -244,11 +256,18 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
                         }
                     }
                 }
-                items(rows, key = { it.key }, contentType = { it::class.simpleName }) { row ->
+                itemsIndexed(rows, key = { _, row -> row.key }, contentType = { _, row -> row::class.simpleName }) { index, row ->
+                    val rowMod = if (index == 0) {
+                        Modifier
+                            .focusRequester(firstRowFocus)
+                            .focusProperties { if (heroAttached) up = heroFocus }
+                    } else {
+                        Modifier
+                    }
                     Box(Modifier.padding(top = 14.dp).tvReveal(row.key, seen)) {
                         when (row) {
-                            is TvHomeRow.Online -> TvShelf(title = row.title, items = row.items, onFocused = { pendingArt.value = it.thumbnail })
-                            is TvHomeRow.Library -> TvLocalShelf(row.title, row.items, onFocused = { pendingArt.value = it.thumbnailUrl })
+                            is TvHomeRow.Online -> TvShelf(title = row.title, items = row.items, rowModifier = rowMod, onFocused = { pendingArt.value = it.thumbnail })
+                            is TvHomeRow.Library -> TvLocalShelf(row.title, row.items, rowModifier = rowMod, onFocused = { pendingArt.value = it.thumbnailUrl })
                         }
                     }
                 }
@@ -258,17 +277,20 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
 }
 
 // the words over the hero: the little "because you like" line, the big title, and play; left and right turn the cards
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TvHeroText(
     card: TvHeroCard?,
     profileName: String,
+    hasMultipleCards: Boolean,
+    hasRows: Boolean,
+    firstRowFocus: FocusRequester,
     isPlaying: () -> Boolean,
     focus: FocusRequester,
     onFocused: () -> Unit,
-    canTurnLeft: Boolean,
-    canTurnRight: Boolean,
     onTurn: (Int) -> Unit,
     onPlay: () -> Unit,
+    onSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.widthIn(max = 460.dp)) {
@@ -306,39 +328,48 @@ private fun TvHeroText(
             }
         }
         Spacer(Modifier.height(12.dp))
-        TvPillButton(
-            text = stringResource(
+        Row(
+            modifier = Modifier
+                .focusGroup()
+                .focusRestorer()
+                .then(if (hasRows) Modifier.focusProperties { down = firstRowFocus } else Modifier),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val primaryText = stringResource(
                 when {
+                    card == null -> R.string.tv_yt_title
                     card is TvHeroCard.Recap -> R.string.tv_view
                     card is TvHeroCard.Pick && card.item.opensPage -> R.string.tv_view
                     else -> R.string.play
                 },
-            ),
-            icon = if (card is TvHeroCard.Pick && !card.item.opensPage) R.drawable.play else R.drawable.arrow_forward,
-            bright = true,
-            onClick = onPlay,
-            modifier = Modifier
-                .focusRequester(focus)
-                .onFocusChanged { if (it.isFocused) onFocused() }
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> if (canTurnLeft) {
-                            onTurn(-1)
-                            true
-                        } else {
-                            false
-                        }
-                        Key.DirectionRight -> if (canTurnRight) {
-                            onTurn(1)
-                            true
-                        } else {
-                            false
-                        }
-                        else -> false
-                    }
-                },
-        )
+            )
+            val primaryIcon = when {
+                card == null -> R.drawable.login
+                card is TvHeroCard.Pick && !card.item.opensPage -> R.drawable.play
+                else -> R.drawable.arrow_forward
+            }
+            // keep one primary button node so async card loading never unmounts the focused hero button
+            TvPillButton(
+                text = primaryText,
+                icon = primaryIcon,
+                bright = true,
+                onClick = onPlay,
+                modifier = Modifier
+                    .focusRequester(focus)
+                    .onFocusChanged { if (it.isFocused) onFocused() },
+            )
+            if (card == null) {
+                TvPillButton(
+                    text = stringResource(R.string.search),
+                    icon = R.drawable.search_outline,
+                    onClick = onSearch,
+                )
+            } else if (hasMultipleCards) {
+                TvIconButton(R.drawable.chevron_leftpx, onClick = { onTurn(-1) }, size = 34.dp, filled = true)
+                TvIconButton(R.drawable.chevron_right_px, onClick = { onTurn(1) }, size = 34.dp, filled = true)
+            }
+        }
     }
 }
 
@@ -479,13 +510,19 @@ internal fun TvHomeBackdrop(url: String?, modifier: Modifier = Modifier) {
 // a row of library things (songs, albums, artists, playlists)
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun TvLocalShelf(title: String, items: List<LocalItem>, onFocused: ((LocalItem) -> Unit)? = null) {
+internal fun TvLocalShelf(
+    title: String,
+    items: List<LocalItem>,
+    rowModifier: Modifier = Modifier,
+    onFocused: ((LocalItem) -> Unit)? = null,
+) {
     val actions = LocalTvActions.current
     Column {
         TvShelfTitle(title)
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvRowPivot) {
             LazyRow(
-                contentPadding = PaddingValues(start = TvSpace.Start, end = TvSpace.End, top = 10.dp, bottom = 10.dp),
+                modifier = rowModifier.focusGroup().focusRestorer(),
+                contentPadding = PaddingValues(start = TvSpace.Start, end = TvSpace.End, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 itemsIndexed(items, key = { index, item -> "${item.id}#$index" }, contentType = { _, item -> item::class.simpleName }) { _, item ->

@@ -196,6 +196,7 @@ private fun TvRoot(
         stage = when {
             profiles.isEmpty() -> TvStage.Welcome
             skipPicker && active != null -> TvStage.Main(active).also { onProfileOpen(active) }
+            profiles.size == 1 -> TvStage.Main(profiles.first()).also { onProfileOpen(profiles.first()) }
             else -> TvStage.Picker
         }
     }
@@ -208,7 +209,16 @@ private fun TvRoot(
     ) { shown ->
         when (shown) {
             TvStage.Hello -> TvHello(onDone = ::afterHello)
-            TvStage.Welcome -> TvWelcome(onNext = { stage = TvStage.Pair(firstRun = true) })
+            TvStage.Welcome -> TvWelcome(
+                onNext = {
+                    val existing = TvProfiles.profiles.value
+                    if (existing.isEmpty()) {
+                        open(TvProfiles.create(context, "Ravi Kushwaha", avatarPath = null, phone = null))
+                    } else {
+                        open(existing.first())
+                    }
+                },
+            )
             is TvStage.Pair -> {
                 BackHandler(enabled = !shown.firstRun) { stage = TvStage.Picker }
                 TvPairWelcome(

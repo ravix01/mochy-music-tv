@@ -73,6 +73,7 @@ internal class TvYouTubeQrViewModel @Inject constructor(
 ) : ViewModel() {
     val server = TvQrLoginServer(context, importService, youTubeSync)
     val syncState: StateFlow<YtSyncState> = youTubeSync.state
+    val importProgress = importService.progress
 
     fun syncNow() = youTubeSync.syncNow()
 
@@ -96,13 +97,14 @@ internal fun TvYouTubeQrScreen(viewModel: TvYouTubeQrViewModel = hiltViewModel()
     val overlay = LocalZoomOutOverlayState.current
     val session by viewModel.server.session.collectAsState()
     val syncState by viewModel.syncState.collectAsState()
+    val importProgress by viewModel.importProgress.collectAsState()
     val cookie by rememberPreference(InnerTubeCookieKey, "")
     val accountName by rememberPreference(AccountNameKey, "")
     val accountHandle by rememberPreference(AccountChannelHandleKey, "")
     val signedIn = remember(cookie) { hasYouTubeAuthCookie(cookie) }
 
     val primaryFocus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { primaryFocus.requestFocus() } }
+    LaunchedEffect(signedIn) { runCatching { primaryFocus.requestFocus() } }
 
     DisposableEffect(Unit) {
         viewModel.server.start()
@@ -152,7 +154,13 @@ internal fun TvYouTubeQrScreen(viewModel: TvYouTubeQrViewModel = hiltViewModel()
                 Text(stringResource(R.string.tv_yt_step_3), style = TvText.Sub.copy(fontSize = 12.sp))
             }
 
-            val feedback = syncState.label.takeIf { syncState.running }
+            val importFeedback = if (importProgress.isRunning) {
+                val total = importProgress.totalTracks.coerceAtLeast(1)
+                val done = importProgress.processedTracks.coerceAtMost(total)
+                "${importProgress.currentLabel.ifBlank { "Importing playlist" }} ($done/$total)…"
+            } else null
+            val feedback = importFeedback
+                ?: syncState.label.takeIf { syncState.running }
                 ?: session.statusMessage
                 ?: syncState.message
             if (!feedback.isNullOrBlank()) {
@@ -252,6 +260,11 @@ internal fun TvYouTubeQrScreen(viewModel: TvYouTubeQrViewModel = hiltViewModel()
                         style = TvText.Sub.copy(color = Color.White, fontSize = 11.sp),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                    )
+                } else if (session.starting) {
+                    Text(
+                        text = stringResource(R.string.tv_yt_starting),
+                        style = TvText.Body,
                     )
                 } else {
                     Text(

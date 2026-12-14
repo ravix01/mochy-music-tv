@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -92,7 +93,7 @@ class App : Application(), SingletonImageLoader.Factory {
 
         PreferencesCache.start(this, applicationScope)
         com.mochyy.mochymusic.profiles.ProfileIdentity.start(this, applicationScope)
-        if (!isTelevision() && isMainProcess(this)) AppFonts.start(this, applicationScope)
+        // TV uses bundled InterFontFamily; skip phone downloadable font preload to keep startup light
         // tokens saved before the vault existed are sealed on the first start after the update
         applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
         com.mochyy.mochymusic.utils.NotRecommended.init(this)
@@ -143,18 +144,12 @@ class App : Application(), SingletonImageLoader.Factory {
         }
 
         // potoken webview and innertubex both boot on demand when a song actually needs them, keeping ~80 mb of chromium and quackjs out of startup and background ram
+        // PhoneLinkService is omitted in this TV-only build so no idle phone background service runs on STB
 
         applicationScope.launch(Dispatchers.IO) {
-            // only boot the background link service at process start when the user opted in and a paired tv needs it, otherwise the main activity brings the link up while on screen and tears it down wehn closed
-            if (isTelevision() || !com.mochyy.mochymusic.link.phone.PhoneLinkHost.shouldStartInBackground(this@App)) return@launch
+            // defer non-critical local cover maintenance slightly so TV Home renders first frames fast
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
-            phoneLink.get().refresh()
-            com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
-        }
-
-        applicationScope.launch(Dispatchers.IO) {
-            // local songs whose cover file was cleared away get it back from the song's own file, after the intro so it doesn't share the disk with the first frames
-            com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            kotlinx.coroutines.delay(2_500L)
             runCatching { com.mochyy.mochymusic.importer.LocalArtwork.repair(this@App, musicDatabase) }
                 .onFailure { Timber.w(it, "Repairing local covers failed") }
             // once: the cover every song of an album saved for itself becomes one shared file, and huge ones shrink
@@ -165,6 +160,7 @@ class App : Application(), SingletonImageLoader.Factory {
         applicationScope.launch(Dispatchers.Default) {
             // the first japanese, korean or emoji title loaded its system font inside a scroll frame (6 ms on the avd); here it loads once, off the main thread
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            kotlinx.coroutines.delay(1_500L)
             runCatching { android.graphics.Paint().measureText(FallbackFontWarmup) }
         }
     }
@@ -338,11 +334,20 @@ class App : Application(), SingletonImageLoader.Factory {
         com.mochyy.mochymusic.utils.AppMemory.onTrimMemory(this, level, applicationScope)
     }
 
+    private fun isLowMemoryTv(): Boolean {
+        if (isLowRamDevice()) return true
+        return runCatching {
+            val am = getSystemService(ActivityManager::class.java) ?: return false
+            val info = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.totalMem in 1L..2_200_000_000L
+        }.getOrDefault(false)
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         // read from the already-warmed preferences cache so the first image never blocks the main thread
-        val tv = isTelevision()
-        val lowRam = tv || isLowRamDevice()
-        val defaultDiskCacheMb = if (tv) 128 else 512
+        val lowEndTv = isLowMemoryTv()
+        val defaultDiskCacheMb = if (lowEndTv) 64 else 128
         val cacheSize = com.mochyy.mochymusic.utils.PreferencesCache.current(dataStore)[MaxImageCacheSizeKey] ?: defaultDiskCacheMb
         return ImageLoader.Builder(this).apply {
             components {
@@ -350,18 +355,13 @@ class App : Application(), SingletonImageLoader.Factory {
                 add(SvgDecoder.Factory())
                 add(com.mochyy.mochymusic.utils.ImageRetry)
             }
-            // covers ease in as they arrive; coil skips the fade for ones already in memory, so scrolling back never flickers
-            crossfade(300)
+            // skip crossfade on low-RAM TVs for instant frame rendering; keep smooth 180ms transition on faster boxes
+            crossfade(if (lowEndTv) 0 else 180)
             allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
 
             memoryCache {
-                // scale coil's bitmap pool by device ram tier so tv boxes, low-ram and mid-tier phones stay well below ram caps
-                val am = getSystemService(android.app.ActivityManager::class.java)
-                val percent = when {
-                    lowRam -> 0.08
-                    (am?.memoryClass ?: 256) <= 256 -> 0.10
-                    else -> 0.12
-                }
+                // strict bitmap RAM cap for low-end & high-end TVs
+                val percent = if (lowEndTv) 0.05 else 0.08
                 MemoryCache.Builder()
                     .maxSizePercent(context, percent)
                     .build()

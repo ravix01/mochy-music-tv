@@ -163,6 +163,14 @@ private fun TvRemoteLayer(player: PlayerConnection, onOpen: (String) -> Unit) {
                         player.seekTo(player.player.currentPosition + SeekStepMs)
                         true
                     }
+                    Key.ChannelUp -> {
+                        player.seekToNext()
+                        true
+                    }
+                    Key.ChannelDown -> {
+                        player.seekToPrevious()
+                        true
+                    }
                     Key.DirectionUp -> {
                         bar = TvPlayerBar.PlayingNext
                         true

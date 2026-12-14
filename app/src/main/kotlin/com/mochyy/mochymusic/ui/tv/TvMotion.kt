@@ -24,12 +24,12 @@ internal fun Modifier.tvReveal(key: Any, seen: MutableSet<Any>, delayMillis: Int
     val first = remember(key) { seen.add(key) }
     val progress = remember(key) { Animatable(if (first) 0f else 1f) }
     LaunchedEffect(key) {
-        if (progress.value < 1f) progress.animateTo(1f, tween(520, delayMillis = delayMillis, easing = TvEase))
+        if (progress.value < 1f) progress.animateTo(1f, tween(240, delayMillis = delayMillis, easing = TvEase))
     }
     return graphicsLayer {
         val p = progress.value
         alpha = p
-        translationY = (1f - p) * 28.dp.toPx()
+        translationY = (1f - p) * 14.dp.toPx()
     }
 }
 

@@ -151,11 +151,11 @@ internal fun Modifier.tvClickable(
             }
         }
         .then(if (onFocused != null) Modifier.onFocusChanged { if (it.isFocused) onFocused() } else Modifier)
-        // the menu key is the remote's long press, every song keeps its menu one button away
+        // menu or info key acts as long press on Jio STB / Android TV remotes
         .then(
             if (onLongClick != null) {
                 Modifier.onPreviewKeyEvent { event ->
-                    if (event.key == Key.Menu && event.type == KeyEventType.KeyUp) {
+                    if ((event.key == Key.Menu || event.key == Key.Info) && event.type == KeyEventType.KeyUp) {
                         onLongClick()
                         true
                     } else {
@@ -200,7 +200,15 @@ internal fun TvCover(
 internal fun TvBackdropImage(url: String?, modifier: Modifier = Modifier, alignment: Alignment = Alignment.Center) {
     if (url == null) return
     val context = LocalContext.current
-    val backdropPx = remember(context) { if (context.isLowRamDevice()) BackdropLowRamPx else BackdropPx }
+    val backdropPx = remember(context) {
+        val lowMem = context.isLowRamDevice() || runCatching {
+            val am = context.getSystemService(android.app.ActivityManager::class.java) ?: return@runCatching false
+            val info = android.app.ActivityManager.MemoryInfo()
+            am.getMemoryInfo(info)
+            info.totalMem in 1L..2_200_000_000L
+        }.getOrDefault(false)
+        if (lowMem) BackdropLowRamPx else BackdropPx
+    }
     val request = remember(context, url, backdropPx) {
         ImageRequest.Builder(context).data(url.resize(backdropPx, backdropPx)).size(backdropPx).build()
     }

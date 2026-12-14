@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.tv
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -112,12 +114,20 @@ internal fun TvLibraryScreen(viewModel: LibraryHomeViewModel = hiltViewModel()) 
         }
     }
 
+    val firstTabFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { firstTabFocus.requestFocus() } }
+
     Row(Modifier.fillMaxSize().padding(start = TvSpace.Start, end = TvSpace.End)) {
-        Column(Modifier.width(250.dp).padding(top = TvSpace.Top)) {
+        Column(Modifier.width(250.dp).padding(top = TvSpace.Top).focusGroup().focusRestorer()) {
             Text(stringResource(R.string.tv_library), style = TvText.PageTitle)
             Spacer(Modifier.height(18.dp))
-            TvLibraryTab.entries.forEach { entry ->
-                TvLibraryTabLabel(text = stringResource(entry.label), selected = entry == tab, onPick = { tab = entry })
+            TvLibraryTab.entries.forEachIndexed { index, entry ->
+                TvLibraryTabLabel(
+                    text = stringResource(entry.label),
+                    selected = entry == tab,
+                    modifier = if (index == 0) Modifier.focusRequester(firstTabFocus) else Modifier,
+                    onPick = { tab = entry },
+                )
             }
         }
         androidx.compose.animation.AnimatedContent(
@@ -134,8 +144,8 @@ internal fun TvLibraryScreen(viewModel: LibraryHomeViewModel = hiltViewModel()) 
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvColumnPivot) {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = TvSpace.Top + 64.dp, bottom = 40.dp),
+                modifier = Modifier.fillMaxSize().focusGroup().focusRestorer(),
+                contentPadding = PaddingValues(top = TvSpace.Top + 64.dp, bottom = 40.dp, start = 8.dp, end = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -153,12 +163,12 @@ internal fun TvLibraryScreen(viewModel: LibraryHomeViewModel = hiltViewModel()) 
 
 // the tabs on the left: grey words, the picked one white on a dark pill with a little bar in front
 @Composable
-private fun TvLibraryTabLabel(text: String, selected: Boolean, onPick: () -> Unit) {
+private fun TvLibraryTabLabel(text: String, selected: Boolean, modifier: Modifier = Modifier, onPick: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     // moving onto a tab picks it, so the grid on the right changes as the remote goes down the list
     LaunchedEffect(focused) { if (focused) onPick() }
     Row(
-        Modifier
+        modifier
             .padding(vertical = 4.dp)
             .onFocusChanged { focused = it.isFocused }
             .tvClickable(shape = RoundedCornerShape(12.dp), look = TvFocusLook.Fill, onClick = onPick)

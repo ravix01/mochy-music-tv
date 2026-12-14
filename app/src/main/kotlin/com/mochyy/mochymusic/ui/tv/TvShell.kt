@@ -34,6 +34,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.Modifier
@@ -130,6 +131,8 @@ internal fun TvShell(
         val obscured = remember(sheet) { derivedStateOf { sheet.value > 0.dp } }
         // the app remembers what had the remote, so closing the player puts it straight back there
         val appFocus = remember { FocusRequester() }
+        // content inside NavHost gets its own focus group so TvRail/TvNowPlayingPill/TvAvatar never loop back into the rail
+        val navFocus = remember { FocusRequester() }
         // back on a tab's own page takes the remote to the rail first, since the rail sits at the far right
         val railFocus = remember { FocusRequester() }
         var railHasFocus by remember { mutableStateOf(false) }
@@ -168,13 +171,21 @@ internal fun TvShell(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .onPreviewKeyEvent { event -> handleMediaKey(event.key, event.type, player) },
+                        .onPreviewKeyEvent { event ->
+                            handleMediaKey(
+                                key = event.key,
+                                type = event.type,
+                                player = player,
+                                onSearch = if (!obscured.value && currentRoute?.startsWith(TvRoutes.Search) != true && menuFor == null) {
+                                    { navController.navigate(TvRoutes.Search) }
+                                } else null,
+                            )
+                        },
                 ) {
                     Box(
                         Modifier
                             .fillMaxSize()
                             .focusRequester(appFocus)
-                            .focusRestorer()
                             .focusGroup()
                             .graphicsLayer {
                                 val open = (sheet.value / sheet.expandedBound).coerceIn(0f, 1f)
@@ -183,21 +194,29 @@ internal fun TvShell(
                                 if (open > 0.001f && open < 0.999f) compositingStrategy = CompositingStrategy.Offscreen
                             },
                     ) {
-                        CompositionLocalProvider(LocalAppContentObscured provides obscured) {
-                            // a playlist or album card grows into its own page the same way the phone's cards do
-                            androidx.compose.animation.SharedTransitionLayout {
-                                CompositionLocalProvider(com.mochyy.mochymusic.ui.component.LocalSharedTransitionScope provides this) {
-                                    NavHost(
-                                        navController = navController,
-                                        startDestination = TvRoutes.Home,
-                                        enterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 0.96f) },
-                                        exitTransition = { fadeOut(tween(180)) },
-                                        popEnterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 1.03f) },
-                                        popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.97f) },
-                                    ) {
-                                        // the phone's pages stay reachable for anything the player opens (an equalizer, a lyrics source)
-                                        navigationBuilder(navController, scrollBehavior, activity, snackbarHostState)
-                                        tvGraph(profile = profile)
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .focusRequester(navFocus)
+                                .focusRestorer()
+                                .focusGroup(),
+                        ) {
+                            CompositionLocalProvider(LocalAppContentObscured provides obscured) {
+                                // a playlist or album card grows into its own page the same way the phone's cards do
+                                androidx.compose.animation.SharedTransitionLayout {
+                                    CompositionLocalProvider(com.mochyy.mochymusic.ui.component.LocalSharedTransitionScope provides this) {
+                                        NavHost(
+                                            navController = navController,
+                                            startDestination = TvRoutes.Home,
+                                            enterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 0.96f) },
+                                            exitTransition = { fadeOut(tween(180)) },
+                                            popEnterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 1.03f) },
+                                            popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.97f) },
+                                        ) {
+                                            // the phone's pages stay reachable for anything the player opens (an equalizer, a lyrics source)
+                                            navigationBuilder(navController, scrollBehavior, activity, snackbarHostState)
+                                            tvGraph(profile = profile)
+                                        }
                                     }
                                 }
                             }
@@ -210,6 +229,7 @@ internal fun TvShell(
                             player = player,
                             profile = profile,
                             railFocus = railFocus,
+                            contentFocus = navFocus,
                             onRailFocus = { railHasFocus = it },
                             selected = tabOf(currentRoute),
                             onOpenPlayer = openPlayer,
@@ -258,6 +278,7 @@ private fun TvChromeLayer(
     player: PlayerConnection?,
     profile: TvProfile,
     railFocus: FocusRequester,
+    contentFocus: FocusRequester,
     onRailFocus: (Boolean) -> Unit,
     selected: TvTab?,
     onOpenPlayer: () -> Unit,
@@ -285,17 +306,31 @@ private fun TvChromeLayer(
             TvNowPlayingPill(
                 player,
                 onOpenPlayer,
-                Modifier.align(Alignment.TopCenter).padding(top = TvSpace.ChromeTop - 4.dp),
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = TvSpace.ChromeTop - 4.dp)
+                    .focusProperties { down = contentFocus },
                 onPlaced = onPillPlaced,
             )
         }
-        TvAvatar(profile.avatarPath, onSwitchProfile, Modifier.align(Alignment.TopEnd).padding(end = TvSpace.Start, top = TvSpace.ChromeTop + 3.dp))
+        TvAvatar(
+            profile.avatarPath,
+            onSwitchProfile,
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = TvSpace.Start, top = TvSpace.ChromeTop + 3.dp)
+                .focusProperties {
+                    left = contentFocus
+                    down = railFocus
+                },
+        )
         // "connected to" and "synced with" the phone, under the avatar for a few seconds
         TvLinkToast(Modifier.align(Alignment.TopEnd).padding(end = TvSpace.Start, top = TvSpace.ChromeTop + 40.dp))
         TvRail(
             selected,
             onTab,
             focus = railFocus,
+            contentFocus = contentFocus,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 32.dp)
@@ -304,13 +339,23 @@ private fun TvChromeLayer(
     }
 }
 
-// the remote's media keys work on every page, the player doesn't have to be open
-private fun handleMediaKey(key: Key, type: KeyEventType, player: PlayerConnection?): Boolean {
-    if (player == null || type != KeyEventType.KeyDown) return false
+// the remote's media and search keys work on every page, the player doesn't have to be open
+private fun handleMediaKey(
+    key: Key,
+    type: KeyEventType,
+    player: PlayerConnection?,
+    onSearch: (() -> Unit)? = null,
+): Boolean {
+    if (type != KeyEventType.KeyDown) return false
+    if (key == Key.Search && onSearch != null) {
+        onSearch()
+        return true
+    }
+    if (player == null) return false
     when (key) {
         Key.MediaPlayPause -> player.player.togglePlayPause()
         Key.MediaPlay -> player.play()
-        Key.MediaPause -> player.pause()
+        Key.MediaPause, Key.MediaStop -> player.pause()
         Key.MediaNext -> player.seekToNext()
         Key.MediaPrevious -> player.seekToPrevious()
         Key.MediaFastForward -> player.seekTo(player.player.currentPosition + 10_000L)

@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.ui.tv
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
@@ -91,8 +93,15 @@ internal fun TvTrackListPage(
     val player = LocalPlayerConnection.current
     val playingId by remember(player) { player?.mediaMetadata ?: MutableStateFlow<MediaMetadata?>(null) }.collectAsState()
     val firstSong = remember { FocusRequester() }
+    val playFocus = remember { FocusRequester() }
     val seen = remember { HashSet<Any>() }
-    LaunchedEffect(tracks.isNotEmpty()) { if (tracks.isNotEmpty()) runCatching { firstSong.requestFocus() } }
+    LaunchedEffect(loading, tracks.isNotEmpty()) {
+        if (tracks.isNotEmpty()) {
+            runCatching { firstSong.requestFocus() }
+        } else if (!loading) {
+            runCatching { playFocus.requestFocus() }
+        }
+    }
 
     BoxWithConstraints(
         Modifier
@@ -128,8 +137,8 @@ internal fun TvTrackListPage(
             Spacer(Modifier.height(4.dp))
             Text(subtitle, style = TvText.Sub.copy(fontSize = 12.sp, color = Color(0xFFBDBDBD)), maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TvPillButton(stringResource(R.string.play), onClick = { onPlay(0, false) }, icon = R.drawable.play, bright = true)
+            Row(Modifier.focusGroup().focusRestorer(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TvPillButton(stringResource(R.string.play), onClick = { onPlay(0, false) }, icon = R.drawable.play, bright = true, modifier = Modifier.focusRequester(playFocus))
                 TvPillButton(stringResource(R.string.shuffle), onClick = { onPlay(0, true) }, icon = R.drawable.shuffle)
             }
         }
