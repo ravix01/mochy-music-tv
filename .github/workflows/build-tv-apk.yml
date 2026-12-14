@@ -35,17 +35,17 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Build Jio STB FOSS APKs (arm64 + armeabi-v7a)
+      - name: Build Jio STB FOSS APK (Universal)
         run: |
-          ./gradlew :app:assembleArm64FossRelease :app:assembleArmeabiFossRelease \
+          ./gradlew :app:assembleUniversalFossRelease \
             --no-daemon --max-workers=2 \
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
             -Dkotlin.daemon.jvm.options="-Xmx3g" \
             --stacktrace
 
-      - name: Upload TV APKs
+      - name: Upload TV APK
         uses: actions/upload-artifact@v4
         with:
-          name: mochy-tv-foss-apks
-          path: app/build/outputs/apk/**/release/*.apk
+          name: mochy-tv-foss-apk
+          path: app/build/outputs/apk/universalFoss/release/*.apk
           if-no-files-found: error
