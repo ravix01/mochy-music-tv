@@ -54,9 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -164,21 +161,24 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
     var heroIndex by remember { mutableIntStateOf(0) }
     var heroTouchedAt by remember { mutableStateOf(0L) }
     val hero = heroCards.getOrNull(heroIndex % heroCards.size.coerceAtLeast(1))
-    // the hero turns on its own, a little slower than the phone's since it's read from across the room
+    val listState = rememberLazyListState()
+    // pause hero auto-rotation while browsing rows below so scrolling never drops a frame
     LaunchedEffect(heroCards.size, heroTouchedAt) {
         if (heroCards.size < 2) return@LaunchedEffect
         while (true) {
             delay(HeroTurnMs)
-            heroIndex = (heroIndex + 1) % heroCards.size
+            if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 40) {
+                heroIndex = (heroIndex + 1) % heroCards.size
+            }
         }
     }
 
-    // a focused card's picture takes the backdrop after a short pause, so racing along a row doesn't load every one; a flow, so each press doesn't recompose home
+    // a focused card's picture takes the backdrop after a short pause, so racing along a row doesn't load every one
     var focusedArt by remember { mutableStateOf<String?>(null) }
     val pendingArt = remember { MutableStateFlow<String?>(null) }
     LaunchedEffect(Unit) {
         pendingArt.collectLatest {
-            delay(350)
+            delay(200)
             focusedArt = it
         }
     }
@@ -189,7 +189,6 @@ internal fun TvHomeScreen(profile: TvProfile, viewModel: HomeViewModel = hiltVie
         }
     }
 
-    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val heroFocus = remember { FocusRequester() }
     val firstRowFocus = remember { FocusRequester() }
@@ -468,38 +467,38 @@ private fun TvFocusedBackdrop(focused: () -> String?, resting: String?, modifier
     TvHomeBackdrop(url = focused() ?: resting, modifier = modifier)
 }
 
-// the big picture behind home's and the artist page's header: anchored right, its own left and bottom edges melting away so no line ever shows where it starts
+// hardware-friendly backdrop without offscreen DstIn blending passes, keeping D-pad focus glides smooth on TV GPUs
 @Composable
 internal fun TvHomeBackdrop(url: String?, modifier: Modifier = Modifier) {
     Box(modifier) {
-        Crossfade(targetState = url, animationSpec = tween(700, easing = TvEase), label = "tvBackdrop", modifier = Modifier.fillMaxSize()) { shown ->
-            Box(Modifier.fillMaxSize()) {
-                TvBackdropImage(
-                    shown,
-                    Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(0.82f)
-                        .align(Alignment.TopEnd)
-                        // its own layer, so the masks below cut the picture alone; it never changes once loaded
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.Black), blendMode = BlendMode.DstIn)
-                            drawRect(Brush.verticalGradient(0.5f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
-                        },
-                    alignment = Alignment.TopCenter,
-                )
-            }
+        Crossfade(targetState = url, animationSpec = tween(220, easing = TvEase), label = "tvBackdrop", modifier = Modifier.fillMaxSize()) { shown ->
+            TvBackdropImage(
+                shown,
+                Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.82f)
+                    .align(Alignment.TopEnd),
+                alignment = Alignment.TopCenter,
+            )
         }
-        // a little shade where the words sit, and under the chrome
         Box(
             Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val left = Brush.horizontalGradient(0f to Color.Black.copy(alpha = 0.55f), 0.45f to Color.Transparent)
+                    val left = Brush.horizontalGradient(
+                        0.0f to TvColors.Ground,
+                        0.22f to TvColors.Ground.copy(alpha = 0.92f),
+                        0.58f to Color.Transparent,
+                    )
+                    val bottom = Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        0.85f to TvColors.Ground.copy(alpha = 0.85f),
+                        1.0f to TvColors.Ground,
+                    )
                     val top = Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.5f), 0.2f to Color.Transparent)
                     onDrawBehind {
                         drawRect(left)
+                        drawRect(bottom)
                         drawRect(top)
                     }
                 },

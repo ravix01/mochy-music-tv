@@ -208,10 +208,10 @@ internal fun TvShell(
                                         NavHost(
                                             navController = navController,
                                             startDestination = TvRoutes.Home,
-                                            enterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 0.96f) },
-                                            exitTransition = { fadeOut(tween(180)) },
-                                            popEnterTransition = { fadeIn(tween(320, easing = TvEase)) + scaleIn(tween(420, easing = TvEase), initialScale = 1.03f) },
-                                            popExitTransition = { fadeOut(tween(180)) + scaleOut(tween(220), targetScale = 0.97f) },
+                                            enterTransition = { fadeIn(tween(150, easing = TvEase)) },
+                                            exitTransition = { fadeOut(tween(110)) },
+                                            popEnterTransition = { fadeIn(tween(150, easing = TvEase)) },
+                                            popExitTransition = { fadeOut(tween(110)) },
                                         ) {
                                             // the phone's pages stay reachable for anything the player opens (an equalizer, a lyrics source)
                                             navigationBuilder(navController, scrollBehavior, activity, snackbarHostState)
@@ -225,6 +225,17 @@ internal fun TvShell(
                         BackHandler(enabled = onTabRoot && !railHasFocus && sheet.isDismissed && menuFor == null) {
                             runCatching { railFocus.requestFocus() }
                         }
+                        BackHandler(enabled = railHasFocus && currentRoute != TvRoutes.Home && sheet.isDismissed && menuFor == null) {
+                            navController.navigate(TvRoutes.Home) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                            scope.launch {
+                                withFrameNanos {}
+                                runCatching { navFocus.requestFocus() }
+                            }
+                        }
                         TvChromeLayer(
                             player = player,
                             profile = profile,
@@ -232,15 +243,31 @@ internal fun TvShell(
                             contentFocus = navFocus,
                             onRailFocus = { railHasFocus = it },
                             selected = tabOf(currentRoute),
+                            onBack = if (!onTabRoot && navController.previousBackStackEntry != null) {
+                                {
+                                    navController.popBackStack()
+                                    scope.launch {
+                                        withFrameNanos {}
+                                        runCatching { navFocus.requestFocus() }
+                                    }
+                                }
+                            } else null,
                             onOpenPlayer = openPlayer,
                             onPillPlaced = { if (sheet.isDismissed) pillBounds = it },
                             onSwitchProfile = onSwitchProfile,
                             onTab = { tab ->
                                 val sameTab = tabOf(currentRoute) == tab
-                                navController.navigate(tab.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) { saveState = !sameTab }
-                                    launchSingleTop = true
-                                    restoreState = !sameTab
+                                if (!sameTab) {
+                                    navController.navigate(tab.route) {
+                                        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                        launchSingleTop = true
+                                        restoreState = true
+                                    }
+                                }
+                                // move focus from TvRail into the selected tab content for both remote OK and mouse click
+                                scope.launch {
+                                    withFrameNanos {}
+                                    runCatching { navFocus.requestFocus() }
                                 }
                             },
                         )
@@ -281,6 +308,7 @@ private fun TvChromeLayer(
     contentFocus: FocusRequester,
     onRailFocus: (Boolean) -> Unit,
     selected: TvTab?,
+    onBack: (() -> Unit)?,
     onOpenPlayer: () -> Unit,
     onPillPlaced: (Rect) -> Unit,
     onSwitchProfile: () -> Unit,
@@ -299,7 +327,20 @@ private fun TvChromeLayer(
                     }
                 },
         )
-        TvLogo(Modifier.align(Alignment.TopStart).padding(start = TvSpace.Start, top = TvSpace.ChromeTop + 4.dp))
+        if (onBack != null) {
+            androidx.compose.foundation.layout.Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = TvSpace.Start, top = TvSpace.ChromeTop),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+            ) {
+                TvIconButton(com.mochyy.mochymusic.R.drawable.arrow_back, onClick = onBack, size = 30.dp, filled = true)
+                TvLogo()
+            }
+        } else {
+            TvLogo(Modifier.align(Alignment.TopStart).padding(start = TvSpace.Start, top = TvSpace.ChromeTop + 4.dp))
+        }
         // which phone is steering the tv, under the logo while it does
         TvControllerPill(Modifier.align(Alignment.TopStart).padding(start = TvSpace.Start, top = TvSpace.ChromeTop + 40.dp))
         if (player != null) {

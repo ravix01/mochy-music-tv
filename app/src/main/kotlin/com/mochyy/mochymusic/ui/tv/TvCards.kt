@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.shape.CircleShape
@@ -217,6 +218,8 @@ internal fun TvIconButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val active = focused || hovered
     Box(
         modifier
             .size(size)
@@ -224,14 +227,14 @@ internal fun TvIconButton(
             .clip(CircleShape)
             .background(
                 when {
-                    focused -> Color.White
+                    active -> Color.White
                     filled -> Color.White.copy(alpha = 0.14f)
                     else -> Color.Transparent
                 },
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = if (focused) Color.Black else tint, modifier = Modifier.size(size * 0.5f))
+        Icon(painterResource(icon), contentDescription = null, tint = if (active) Color.Black else tint, modifier = Modifier.size(size * 0.5f))
     }
 }
 
@@ -246,13 +249,15 @@ internal fun TvPillButton(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
+    val hovered by interaction.collectIsHoveredAsState()
+    val active = focused || hovered
     Row(
         modifier
             .tvClickable(shape = CircleShape, look = TvFocusLook.Invert, interactionSource = interaction, onClick = onClick)
             .clip(CircleShape)
             .background(
                 when {
-                    focused -> Color.White
+                    active -> Color.White
                     bright -> Color.White.copy(alpha = 0.3f)
                     else -> Color.White.copy(alpha = 0.14f)
                 },
@@ -260,7 +265,7 @@ internal fun TvPillButton(
             .padding(horizontal = 14.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val color = if (focused) Color.Black else Color.White
+        val color = if (active) Color.Black else Color.White
         if (icon != null) {
             Icon(painterResource(icon), contentDescription = null, tint = color, modifier = Modifier.size(14.dp))
             Spacer(Modifier.width(6.dp))

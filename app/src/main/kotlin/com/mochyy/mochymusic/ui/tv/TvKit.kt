@@ -11,6 +11,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -122,7 +123,8 @@ internal fun Modifier.tvClickable(
 ): Modifier {
     val interaction = interactionSource ?: remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val lift = animateFloatAsState(if (focused) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = 700f), label = "tvFocus")
+    val hovered by interaction.collectIsHoveredAsState()
+    val lift = animateFloatAsState(if (focused || hovered) 1f else 0f, spring(dampingRatio = 0.9f, stiffness = 950f), label = "tvFocus")
     val density = LocalDensity.current
     val ringWidth = with(density) { 2.5.dp.toPx() }
     val ringGap = with(density) { 3.dp.toPx() }
@@ -241,8 +243,8 @@ internal fun Modifier.tvDots(spacing: Dp = 16.dp, color: Color = TvColors.Dot): 
     onDrawBehind { drawPath(dots, color) }
 }
 
-// the glide a page makes to the next focused item: no bounce, softer than compose's own so a press reads as a slide across the room instead of a jump, and it carries its speed when the remote is held
-private val TvScrollGlide = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 380f)
+// crisp, responsive glide without sluggish bounce when stepping with the remote
+private val TvScrollGlide = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 620f)
 
 // vertical pages scroll so the focused row sits a third of the way down, never jammed against an edge
 @OptIn(ExperimentalFoundationApi::class)

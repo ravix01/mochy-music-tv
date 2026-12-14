@@ -5,7 +5,10 @@ package com.mochyy.mochymusic.ui.tv
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +40,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -114,7 +118,8 @@ internal fun TvSongInfoPanel(
     Box(
         Modifier
             .fillMaxSize()
-            .background(Brush.horizontalGradient(0.35f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.7f))),
+            .background(Brush.horizontalGradient(0.35f to Color.Transparent, 0.6f to Color.Black.copy(alpha = 0.7f)))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         contentAlignment = Alignment.CenterEnd,
     ) {
         Column(
@@ -124,6 +129,7 @@ internal fun TvSongInfoPanel(
                 .tvPopIn()
                 // the drawer melts in from its own left edge instead of ending the scrim behind it in a flat opaque line
                 .background(Brush.horizontalGradient(0f to Color.Transparent, 0.2f to TvColors.Pill, 1f to TvColors.Pill))
+                .pointerInput(Unit) { detectTapGestures {} }
                 .focusGroup()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 28.dp),

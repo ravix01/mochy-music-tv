@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -198,6 +199,8 @@ internal fun TvRail(
             val lit = tab == selected
             val interaction = remember { MutableInteractionSource() }
             val focused by interaction.collectIsFocusedAsState()
+            val hovered by interaction.collectIsHoveredAsState()
+            val active = focused || hovered
             Box(
                 Modifier
                     .size(width = 34.dp, height = 44.dp)
@@ -206,7 +209,7 @@ internal fun TvRail(
                     .clip(RoundedCornerShape(17.dp))
                     .background(
                         when {
-                            focused -> Color.White
+                            active -> Color.White
                             lit -> TvColors.CardRaised
                             else -> Color.Transparent
                         },
@@ -217,7 +220,7 @@ internal fun TvRail(
                     painter = rememberAsyncImagePainter(tab.icon),
                     contentDescription = stringResource(tab.label),
                     tint = when {
-                        focused -> Color.Black
+                        active -> Color.Black
                         lit -> Color.White
                         else -> TvColors.Muted
                     },

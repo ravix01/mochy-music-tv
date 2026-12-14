@@ -193,7 +193,7 @@ internal fun TvSongsScreen(viewModel: TvSongsViewModel = hiltViewModel()) {
     )
 }
 
-private const val RevealCards = 18
+private const val RevealCards = 8
 
 // albums, artists or playlists from the library as a wall of covers
 @OptIn(ExperimentalFoundationApi::class)
@@ -222,7 +222,7 @@ internal fun TvGridScreen(kind: String, viewModel: LibraryHomeViewModel = hiltVi
             ) {
                 itemsIndexed(items, key = { index, item -> "${item.id}#$index" }, contentType = { _, _ -> kind }) { index, item: LocalItem ->
                     // the first screenful rises in card by card when the page opens, later cards just appear
-                    Box(if (index < RevealCards) Modifier.tvReveal(item.id to index, seen, delayMillis = 60 + index * 30) else Modifier) {
+                    Box(if (index < RevealCards) Modifier.tvReveal(item.id to index, seen, delayMillis = index * 16) else Modifier) {
                         TvItemCard(
                             title = item.title,
                             subtitle = item.tvSubtitle(),

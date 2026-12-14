@@ -45,6 +45,14 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Run TV & Core Unit Tests
+        run: |
+          ./gradlew :app:testArm64FossDebugUnitTest \
+            --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
+            -Dkotlin.daemon.jvm.options="-Xmx3g" \
+            --stacktrace
+
       - name: Build Jio STB FOSS APK (Universal)
         run: |
           ./gradlew :app:assembleUniversalFossRelease \
@@ -52,6 +60,13 @@ jobs:
             -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
             -Dkotlin.daemon.jvm.options="-Xmx3g" \
             --stacktrace
+
+      - name: Verify TV APK Badging & Layout
+        run: |
+          APK_FILE=$(ls app/build/outputs/apk/universalFoss/release/*.apk | head -n 1)
+          echo "Built APK: $APK_FILE ($(du -h "$APK_FILE" | cut -f1))"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK_FILE" | grep -E "package:|launchable-activity:|native-code:|uses-feature:" || true
+          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging "$APK_FILE" | grep -q "com.mochyy.mochymusic.ui.tv.TvActivity"
 
       - name: Upload TV APK
         uses: actions/upload-artifact@v4

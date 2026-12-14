@@ -24,12 +24,12 @@ internal fun Modifier.tvReveal(key: Any, seen: MutableSet<Any>, delayMillis: Int
     val first = remember(key) { seen.add(key) }
     val progress = remember(key) { Animatable(if (first) 0f else 1f) }
     LaunchedEffect(key) {
-        if (progress.value < 1f) progress.animateTo(1f, tween(240, delayMillis = delayMillis, easing = TvEase))
+        if (progress.value < 1f) progress.animateTo(1f, tween(140, delayMillis = delayMillis, easing = TvEase))
     }
     return graphicsLayer {
         val p = progress.value
         alpha = p
-        translationY = (1f - p) * 14.dp.toPx()
+        translationY = (1f - p) * 6.dp.toPx()
     }
 }
 
@@ -37,11 +37,11 @@ internal fun Modifier.tvReveal(key: Any, seen: MutableSet<Any>, delayMillis: Int
 @Composable
 internal fun Modifier.tvPopIn(): Modifier {
     val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(260, easing = TvEase)) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween(160, easing = TvEase)) }
     return graphicsLayer {
         val p = progress.value
         alpha = p
-        val scale = 0.92f + 0.08f * p
+        val scale = 0.94f + 0.06f * p
         scaleX = scale
         scaleY = scale
     }
@@ -49,11 +49,11 @@ internal fun Modifier.tvPopIn(): Modifier {
 
 // something big coming up from below on a soft spring, like the phone on the pairing page
 @Composable
-internal fun Modifier.tvRiseIn(delayMillis: Int = 0, distance: Dp = 220.dp): Modifier {
+internal fun Modifier.tvRiseIn(delayMillis: Int = 0, distance: Dp = 140.dp): Modifier {
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(delayMillis.toLong())
-        progress.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 150f))
+        progress.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 280f))
     }
     return graphicsLayer {
         val p = progress.value

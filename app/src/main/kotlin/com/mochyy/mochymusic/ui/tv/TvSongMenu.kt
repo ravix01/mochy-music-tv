@@ -4,7 +4,10 @@ package com.mochyy.mochymusic.ui.tv
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +72,8 @@ internal fun TvSongMenu(song: TvSongRef, onDismiss: () -> Unit) {
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.6f)),
+            .background(Color.Black.copy(alpha = 0.6f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -77,6 +82,7 @@ internal fun TvSongMenu(song: TvSongRef, onDismiss: () -> Unit) {
                 .tvPopIn()
                 .clip(RoundedCornerShape(26.dp))
                 .background(TvColors.Card)
+                .pointerInput(Unit) { detectTapGestures {} }
                 .focusGroup()
                 .padding(12.dp),
         ) {

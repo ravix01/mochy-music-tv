@@ -21,8 +21,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
@@ -36,6 +38,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -67,6 +71,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import androidx.navigation.NavController
@@ -102,6 +107,7 @@ internal fun TvPlayerHost(
     if (state.isExpandedOrExpanding) {
         TvRemoteLayer(
             player = player,
+            onClosePlayer = { state.collapseSoft() },
             // an artist or album from the song's panel opens its page with the player put away
             onOpen = { route ->
                 state.collapseSoft()
@@ -114,9 +120,9 @@ internal fun TvPlayerHost(
 // which bar the remote has brought over the player, if any
 private enum class TvPlayerBar { None, PlayingNext, Strip }
 
-// sits over the open player: ok plays or pauses, left and right seek, up brings what's playing next, down the lyrics and looks
+// sits over the open player: ok plays or pauses, left and right seek, up brings what's playing next, down or mouse tap opens controls
 @Composable
-private fun TvRemoteLayer(player: PlayerConnection, onOpen: (String) -> Unit) {
+private fun TvRemoteLayer(player: PlayerConnection, onClosePlayer: () -> Unit, onOpen: (String) -> Unit) {
     val layerFocus = remember { FocusRequester() }
     val barFocus = remember { FocusRequester() }
     var bar by remember { mutableStateOf(TvPlayerBar.None) }
@@ -144,6 +150,16 @@ private fun TvRemoteLayer(player: PlayerConnection, onOpen: (String) -> Unit) {
         Modifier
             .fillMaxSize()
             .focusRequester(layerFocus)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) {
+                if (info == null) {
+                    lastKeyAt = System.currentTimeMillis()
+                    bar = if (bar == TvPlayerBar.None) TvPlayerBar.Strip else TvPlayerBar.None
+                    if (bar == TvPlayerBar.None) runCatching { layerFocus.requestFocus() }
+                }
+            }
             .onPreviewKeyEvent {
                 lastKeyAt = System.currentTimeMillis()
                 false
@@ -204,6 +220,8 @@ private fun TvRemoteLayer(player: PlayerConnection, onOpen: (String) -> Unit) {
                 player = player,
                 firstFocus = barFocus,
                 onLeaveTop = hide,
+                onShowPlayingNext = { bar = TvPlayerBar.PlayingNext },
+                onClosePlayer = onClosePlayer,
                 onOpen = onOpen,
                 onSwitchLyricsSource = {
                     bar = TvPlayerBar.None
@@ -270,7 +288,7 @@ private fun TvPlayingNext(player: PlayerConnection, firstFocus: FocusRequester, 
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides TvRowPivot) {
             LazyRow(
-                contentPadding = PaddingValues(start = TvSpace.Start, end = TvSpace.Start, top = 10.dp, bottom = 10.dp),
+                contentPadding = PaddingValues(start = TvSpace.Start, end = TvSpace.Start, top = 14.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 itemsIndexed(upcoming, key = { _, item -> item.uid }, contentType = { _, _ -> "next" }) { index, item ->
@@ -332,13 +350,20 @@ private fun TvQueueMenu(
         if (canMoveLater) add(Triple(R.drawable.arrow_forward, stringResource(R.string.tv_queue_later), onLater))
         add(Triple(R.drawable.close, stringResource(R.string.tv_queue_remove), onRemove))
     }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { onDismiss() },
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             Modifier
                 .width(280.dp)
                 .tvPopIn()
                 .clip(RoundedCornerShape(24.dp))
                 .background(TvColors.Card)
+                .pointerInput(Unit) { detectTapGestures {} }
                 .focusGroup()
                 .padding(12.dp),
         ) {
@@ -368,11 +393,14 @@ private fun TvQueueMenu(
 private data class TvLook(val style: PlayerStyle, val square: Boolean, val label: String)
 
 // the control bar the remote brings up from below: the title slides in from the cover's corner, then the seek bar, the play buttons, and the looks
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TvControlStrip(
     player: PlayerConnection,
     firstFocus: FocusRequester,
     onLeaveTop: () -> Unit,
+    onShowPlayingNext: () -> Unit,
+    onClosePlayer: () -> Unit,
     onOpen: (String) -> Unit,
     onSwitchLyricsSource: () -> Unit,
     onInfo: (TvInfoStart) -> Unit,
@@ -399,9 +427,9 @@ private fun TvControlStrip(
         style = look.style
     }
 
-    // the title comes in from the cover's corner a moment after the bar
+    // the title comes in swiftly without lagging behind remote/mouse input
     val arrive = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { arrive.animateTo(1f, tween(520, delayMillis = 60, easing = TvEase)) }
+    LaunchedEffect(Unit) { arrive.animateTo(1f, tween(200, easing = TvEase)) }
 
     Column(
         Modifier
@@ -436,16 +464,21 @@ private fun TvControlStrip(
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             TvTransport(player, firstFocus)
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(12.dp))
             TvTransportExtras(player)
-            Spacer(Modifier.width(20.dp))
-            TvPillButton(stringResource(R.string.tv_lyrics), onClick = { TvPlayerRemote.send(TvPlayerCommand.Lyrics) }, icon = R.drawable.lyrics)
-            Spacer(Modifier.width(8.dp))
-            TvPillButton(stringResource(R.string.tv_lyrics_provider), onClick = onSwitchLyricsSource, icon = R.drawable.lyrics)
-            Spacer(Modifier.width(8.dp))
-            TvPillButton(stringResource(R.string.playlists), onClick = { onOpen("${TvRoutes.Grid}/playlists") }, icon = R.drawable.queue_music)
-            Spacer(Modifier.width(8.dp))
-            TvPillButton(stringResource(R.string.tv_song_info), onClick = { onInfo(TvInfoStart.Song) }, icon = R.drawable.info)
+            Spacer(Modifier.width(14.dp))
+            FlowRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TvPillButton(stringResource(R.string.tv_playing_next), onClick = onShowPlayingNext, icon = R.drawable.queue_music)
+                TvPillButton(stringResource(R.string.tv_lyrics), onClick = { TvPlayerRemote.send(TvPlayerCommand.Lyrics) }, icon = R.drawable.lyrics)
+                TvPillButton(stringResource(R.string.tv_lyrics_provider), onClick = onSwitchLyricsSource, icon = R.drawable.lyrics)
+                TvPillButton(stringResource(R.string.playlists), onClick = { onOpen("${TvRoutes.Grid}/playlists") }, icon = R.drawable.queue_music)
+                TvPillButton(stringResource(R.string.tv_song_info), onClick = { onInfo(TvInfoStart.Song) }, icon = R.drawable.info)
+                TvIconButton(R.drawable.close, onClick = onClosePlayer, size = 34.dp, filled = true)
+            }
         }
         Spacer(Modifier.height(12.dp))
         Row(
@@ -548,7 +581,16 @@ private fun TvSeekBar(player: PlayerConnection, modifier: Modifier = Modifier) {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(18.dp)
+                .height(22.dp)
+                .pointerInput(player) {
+                    detectTapGestures { offset ->
+                        val total = duration.longValue
+                        if (total > 0L && size.width > 0) {
+                            val targetMs = ((offset.x / size.width.toFloat()).coerceIn(0f, 1f) * total).toLong()
+                            player.seekTo(targetMs)
+                        }
+                    }
+                }
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     when (event.key) {

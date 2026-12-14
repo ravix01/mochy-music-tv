@@ -63,8 +63,8 @@ internal data class TvTrack(
     val ref: TvSongRef,
 )
 
-// how many rows rise in one after another when the page opens; rows further down just appear as you reach them
-private const val RevealRows = 12
+// reveal only the first few visible rows swiftly so playlists open immediately without stagger lag
+private const val RevealRows = 6
 
 // rows are built off the main thread, since each one carries a full song for the menu and a long playlist stalled a weak tv as it opened; null while they're being built
 @Composable
@@ -162,7 +162,7 @@ internal fun TvTrackListPage(
                         isCurrent = playingId?.id == track.id,
                         modifier = Modifier
                             .then(if (index == 0) Modifier.focusRequester(firstSong) else Modifier)
-                            .then(if (index < RevealRows) Modifier.tvReveal(track.id to index, seen, delayMillis = 120 + index * 35) else Modifier),
+                            .then(if (index < RevealRows) Modifier.tvReveal(track.id to index, seen, delayMillis = index * 18) else Modifier),
                         onMenu = { actions.openMenu(track.ref) },
                         onClick = { onPlay(index, false) },
                     )
